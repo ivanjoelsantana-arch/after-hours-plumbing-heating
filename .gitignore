@@ -1,0 +1,14 @@
+# built output (Vercel builds it from source)
+dist/
+# render/work files: only the After Hours real photos are tracked
+work/*
+!work/afterhours/
+work/afterhours/*
+!work/afterhours/assets/
+# stock fallback videos are not used by this site
+stock/
+.env
+.env.local
+node_modules/
+.DS_Store
+.vercel
