@@ -27,6 +27,7 @@ const card = (r, i) => {
       </article>`;
 };
 
+const V = Date.now().toString(36); // cache-buster: every build gets fresh JS/CSS URLs
 export const page = (s) => `<!DOCTYPE html>
 <html lang="en-CA" class="is-loading">
 <head>
@@ -45,8 +46,8 @@ export const page = (s) => `<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=${s.font}&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="assets/logo.png">
 <link rel="preload" as="image" href="assets/van.webp">
-<link rel="stylesheet" href="_shared/premium2.css">
-<link rel="stylesheet" href="_site/site.css">
+<link rel="stylesheet" href="_shared/premium2.css?v=${V}">
+<link rel="stylesheet" href="_site/site.css?v=${V}">
 <style>
   :root{--bg:${s.bg};--bg2:${s.bg2};--ink:${s.ink};--muted:${s.muted};--accent:${s.accent};--navy:${s.navy};
     --paper:${s.paper};--paper-ink:${s.paperInk};--paper-muted:${s.paperMuted};--ice:${s.ice};
@@ -67,7 +68,8 @@ export const page = (s) => `<!DOCTYPE html>
   <canvas id="ldFrost" aria-hidden="true"></canvas>
   <div class="ld-glow" aria-hidden="true"></div>
   <div class="ld-dial" aria-hidden="true">
-    <svg viewBox="0 0 320 320" class="ld-svg"><g id="ldTicks"></g><circle class="ld-dot" id="ldDot" r="5" cx="160" cy="160"/></svg>
+    <svg viewBox="0 0 320 320" class="ld-svg"><g id="ldTicks"></g></svg>
+    <div class="ld-needle" id="ldNeedle"><i></i></div>
     <div class="ld-center">
       <div class="ld-place">Steinbach, MB</div>
       <div class="ld-temp"><span id="ldT">−32</span><span class="ld-deg">°</span></div>
@@ -77,7 +79,7 @@ export const page = (s) => `<!DOCTYPE html>
   </div>
   <div class="ld-foot" aria-hidden="true"><span>After Hours Plumbing &amp; Heating</span><span id="ldPct">00</span></div>
 </div>
-<script src="_site/loader.js"></script>
+<script src="_site/loader.js?v=${V}"></script>
 
 <!-- ============ NAV ============ -->
 <nav id="nav" aria-label="Main">
@@ -113,7 +115,6 @@ export const page = (s) => `<!DOCTYPE html>
     <p class="kicker" data-reveal>${s.problem.k}</p>
     <h2 class="big" id="problemH" data-lines>${s.problem.h}</h2>
     <div class="problem-grid">
-      <figure class="problem-img" data-reveal><img src="assets/valve.webp" alt="Technician checking a pressure gauge on a heating line" loading="lazy" width="1000" height="667"></figure>
       <div class="problem-copy" data-reveal><p>${s.problem.p1}</p><p>${s.problem.p2}</p></div>
     </div>
   </div>
@@ -257,8 +258,8 @@ ${s.services.map(v => `      <div class="svc" data-img="assets/${v.img}.webp" da
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <script src="https://unpkg.com/lenis@1.1.14/dist/lenis.min.js"></script>
 <script src="https://unpkg.com/split-type@0.3.4/umd/index.min.js"></script>
-<script src="_shared/premium2.js"></script>
+<script src="_shared/premium2.js?v=${V}"></script>
 <script>window.AH_SITE=${JSON.stringify({ office: s.phone.officeTel, emergency: s.phone.emergencyTel, address: s.address, url: s.site })};</script>
-<script src="_site/site.js"></script>
+<script src="_site/site.js?v=${V}"></script>
 </body>
 </html>`;

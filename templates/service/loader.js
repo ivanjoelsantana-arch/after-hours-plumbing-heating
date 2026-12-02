@@ -95,7 +95,7 @@
   const speed = reduce ? 0.25 : seen ? 0.5 : 1;
   const T_PROGRESS = 2050 * speed, T_LOGO = 480 * speed, T_REVEAL = 880 * (reduce ? 0.4 : seen ? 0.7 : 1);
 
-  const ticksG = D.getElementById('ldTicks'), dot = D.getElementById('ldDot');
+  const ticksG = D.getElementById('ldTicks');
   const tEl = D.getElementById('ldT'), sEl = D.getElementById('ldS'), pctEl = D.getElementById('ldPct');
   const NS = 'http://www.w3.org/2000/svg', N = 56, A0 = 135, SPAN = 270, C = 160;
   const ticks = [];
@@ -110,45 +110,28 @@
   }
   const status = [[0, '2:07 AM. Furnace out.'], [0.3, 'Calling After Hours…'], [0.58, 'Tech on the way.'], [0.86, 'Heat’s back on.']];
 
-  // frost on the loader glass
+  // frost on the loader glass: drawn ONCE; the melt is a GPU opacity/scale transition
   const cv = D.getElementById('ldFrost'), cx = cv.getContext('2d');
-  let W = innerWidth, H = innerHeight, tex = null;
+  const W = innerWidth, H = innerHeight;
   cv.width = W; cv.height = H;
-  try { tex = AH.makeFrost(W, H); AH.frostCache = { w: W, h: H, tex }; } catch (e) { tex = null; }
+  try { cx.drawImage(AH.makeFrost(W, H), 0, 0); } catch (e) {}
+  const needle = D.getElementById('ldNeedle');
 
-  const ease = (t) => 1 - Math.pow(1 - t, 3);
   const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   let loaded = D.readyState === 'complete';
   addEventListener('load', () => (loaded = true), { once: true });
   const t0 = performance.now(), HARD_CAP = 6500;
-  let phase = 'progress', tPhase = t0, lastStatus = -1, lit = -1;
-
-  function drawFrost(p) {
-    if (!tex) return;
-    cx.globalCompositeOperation = 'source-over'; cx.clearRect(0, 0, W, H);
-    cx.globalAlpha = 1; cx.drawImage(tex, 0, 0);
-    const maxR = Math.hypot(W, H) * 0.5, r = Math.max(1, ease(p) * maxR * 0.62), soft = Math.max(40, r * 0.35);
-    cx.globalCompositeOperation = 'destination-out';
-    const g = cx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, r + soft);
-    g.addColorStop(0, 'rgba(0,0,0,.95)'); g.addColorStop(r / (r + soft), 'rgba(0,0,0,.8)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
-    // warm melt line
-    cx.globalCompositeOperation = 'lighter';
-    const rg = cx.createRadialGradient(W / 2, H / 2, r * 0.7, W / 2, H / 2, r + soft);
-    rg.addColorStop(0, 'rgba(241,106,52,0)'); rg.addColorStop(0.75, `rgba(241,106,52,${0.16 * p})`); rg.addColorStop(1, 'rgba(241,106,52,0)');
-    cx.fillStyle = rg; cx.fillRect(0, 0, W, H);
-    cx.globalCompositeOperation = 'source-over';
-  }
+  let phase = 'progress', tPhase = t0, lastStatus = -1, lit = -1, lastTemp = null, lastPct = null;
+  L.style.setProperty('--warm', T_PROGRESS + 'ms');
 
   function setProgress(p) {
     const temp = Math.round(-32 + 53 * p);
-    tEl.textContent = temp < 0 ? '−' + Math.abs(temp) : String(temp);
-    pctEl.textContent = String(Math.round(p * 100)).padStart(2, '0');
+    if (temp !== lastTemp) { lastTemp = temp; tEl.textContent = temp < 0 ? '−' + Math.abs(temp) : String(temp); tEl.parentNode.style.setProperty('--p', p.toFixed(2)); }
+    const pct = Math.round(p * 100);
+    if (pct !== lastPct) { lastPct = pct; pctEl.textContent = String(pct).padStart(2, '0'); }
     const on = Math.round(p * (N - 1));
     if (on !== lit) { for (let i = 0; i < N; i++) ticks[i].classList.toggle('on', i <= on && p > 0.001); lit = on; }
-    const a = ((A0 + SPAN * p) * Math.PI) / 180;
-    dot.setAttribute('cx', C + Math.cos(a) * 118); dot.setAttribute('cy', C + Math.sin(a) * 118);
-    L.style.setProperty('--p', p.toFixed(3));
+    if (needle) needle.style.transform = `rotate(${(A0 + SPAN * p).toFixed(2)}deg)`;
     let si = 0; status.forEach(([th], i) => { if (p >= th) si = i; });
     if (si !== lastStatus) {
       lastStatus = si; sEl.classList.remove('in'); void sEl.offsetWidth;
@@ -166,25 +149,20 @@
     const el = now - tPhase;
     if (phase === 'progress') {
       const p = Math.min(1, el / T_PROGRESS);
-      setProgress(easeIO(p)); drawFrost(easeIO(p));
+      setProgress(easeIO(p));
       if (p >= 1 && (loaded || now - t0 > HARD_CAP)) { phase = 'logo'; tPhase = now; L.classList.add('ld-done'); }
     } else if (phase === 'logo') {
-      drawFrost(1);
       if (el >= T_LOGO) {
-        phase = 'reveal'; tPhase = now; L.classList.add('ld-open'); AH.revealStart = true;
+        phase = 'reveal'; L.style.setProperty('--open', T_REVEAL + 'ms'); L.classList.add('ld-open'); AH.revealStart = true;
         const hero = D.querySelector('.hero'); if (hero) hero.classList.add('go');
         dispatchEvent(new Event('ah:revealstart'));
+        setTimeout(finish, T_REVEAL + 60);
+        return;
       }
-    } else if (phase === 'reveal') {
-      const p = Math.min(1, el / T_REVEAL), r = easeIO(p) * Math.hypot(W, H) * 0.56;
-      const m = `radial-gradient(circle at 50% 50%, transparent ${r}px, black ${r + 1.5}px)`;
-      L.style.webkitMaskImage = m; L.style.maskImage = m;
-      L.style.setProperty('--rv', p.toFixed(3));
-      drawFrost(1);
-      if (p >= 1) { finish(); return; }
     }
     requestAnimationFrame(frame);
   }
-  setProgress(0); drawFrost(0);
-  requestAnimationFrame(frame);
+  setProgress(0);
+  // start the warm-up transitions on the next frame so they animate from the cold state
+  requestAnimationFrame(() => { L.classList.add('warming'); requestAnimationFrame(frame); });
 })();

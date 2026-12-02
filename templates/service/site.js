@@ -77,32 +77,16 @@
       hudTemp.hidden = false; hudSep.hidden = false;
     }).catch(() => {});
 
-  // ---------- ribbon: drifts, speeds up with scroll velocity ----------
+  // ---------- ribbon: pure CSS animation (runs on the GPU, never stutters with scroll) ----------
   (function ribbon() {
     const rb = $('#ribbon'); if (!rb || reduce) return;
-    let x = 0, half = rb.scrollWidth / 2, last = performance.now(), vis = true;
-    addEventListener('resize', () => (half = rb.scrollWidth / 2));
-    new IntersectionObserver(([e]) => (vis = e.isIntersecting)).observe(rb);
-    (function loop(now) {
-      requestAnimationFrame(loop);
-      const dt = Math.min(50, now - last); last = now;
-      if (!vis) return;
-      const boost = lenis ? Math.min(6, Math.abs(lenis.velocity || 0) * 0.18) : 0;
-      x -= (0.045 + boost * 0.12) * dt;
-      if (-x >= half) x += half;
-      rb.style.transform = `translate3d(${x}px,0,0)`;
-    })(last);
+    const set = () => rb.style.setProperty('--dur', Math.max(30, rb.scrollWidth / 2 / 42).toFixed(1) + 's');
+    set(); (D.fonts && D.fonts.ready ? D.fonts.ready : Promise.resolve()).then(set);
+    rb.classList.add('run');
   })();
 
-  // ---------- scroll-scrubbed moments ----------
-  if (gsapOK && !reduce) {
-    const pimg = $('.problem-img img');
-    if (pimg) gsap.fromTo(pimg, { yPercent: -10 }, { yPercent: 0, ease: 'none', scrollTrigger: { trigger: '.problem-img', start: 'top bottom', end: 'bottom top', scrub: true } });
-
-    // the van photo drifts slower than the page
-    const hb = $('#heroBg');
-    if (hb) gsap.to(hb, { yPercent: 14, ease: 'none', scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true } });
-  }
+  // touch screens: let the browser own scroll (no scroll-linked JS that can fight the address bar)
+  if (gsapOK) ScrollTrigger.config({ ignoreMobileResize: true });
 
   // ---------- services: a photo follows the cursor ----------
   (function services() {
@@ -127,54 +111,73 @@
     })();
   })();
 
-  // ---------- reviews: auto-rotating, draggable, infinite ----------
+  // ---------- reviews: auto-rotating (CSS, on the GPU), draggable (JS only while touched) ----------
   (function carousel() {
     const root = $('#carousel'), track = $('#carTrack');
     if (!root || !track) return;
     const data = JSON.parse(($('#rvData') || {}).textContent || '[]');
     const originals = [...track.children];
     originals.forEach((c) => { const k = c.cloneNode(true); k.setAttribute('aria-hidden', 'true'); $$('button,a', k).forEach((b) => (b.tabIndex = -1)); track.appendChild(k); });
-    const pad = () => parseFloat(getComputedStyle($('.wrap')).paddingLeft) || 24;
-    let setW = 0, x = 0, vel = 0, pending = 0, last = performance.now();
-    let dragging = false, captured = false, lastX = 0, lastT = 0, moved = 0, hover = false, vis = true, dlgOpen = false;
-    const BASE = reduce ? 0 : 0.042; // px per ms
-    const measure = () => { setW = track.children[originals.length].offsetLeft - originals[0].offsetLeft; };
-    measure(); x = pad(); addEventListener('resize', measure);
-    (D.fonts && D.fonts.ready ? D.fonts.ready : Promise.resolve()).then(measure);
-    const wrap = () => { while (x <= -setW + pad()) x += setW; while (x > pad()) x -= setW; };
-    const step = () => originals[0].offsetWidth + 18;
+    const SPEED = 42; // px per second
+    let setW = 1, dur = 60, x = 0, vel = 0, raf = 0, dragging = false, captured = false, lastX = 0, lastT = 0, moved = 0;
+    const measure = () => { setW = track.scrollWidth / 2; dur = setW / SPEED; track.style.setProperty('--dur', dur.toFixed(2) + 's'); };
+    measure(); (D.fonts && D.fonts.ready ? D.fonts.ready : Promise.resolve()).then(measure);
+    addEventListener('resize', () => { if (track.classList.contains('auto')) measure(); });
+    const norm = (v) => { v = v % setW; return v > 0 ? v - setW : v; };
+    const currentX = () => { const m = getComputedStyle(track).transform; return m && m !== 'none' ? new DOMMatrixReadOnly(m).m41 : x; };
+    function toManual() { if (!track.classList.contains('auto')) return; x = currentX(); track.classList.remove('auto'); track.style.transform = `translate3d(${x}px,0,0)`; }
+    function toAuto() {
+      if (reduce) return;
+      cancelAnimationFrame(raf); raf = 0;
+      x = norm(x);
+      track.style.transform = ''; track.style.animationDelay = (-(-x / setW) * dur).toFixed(3) + 's';
+      track.classList.add('auto');
+    }
+    const place = () => { x = norm(x); track.style.transform = `translate3d(${x}px,0,0)`; };
+    if (!reduce) toAuto();
 
+    // drag + momentum
     root.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      dragging = true; captured = false; moved = 0; lastX = e.clientX; lastT = performance.now(); vel = 0; pending = 0;
+      dragging = true; captured = false; moved = 0; lastX = e.clientX; lastT = performance.now(); vel = 0;
     });
     root.addEventListener('pointermove', (e) => {
       if (!dragging) return;
       const now = performance.now(), dx = e.clientX - lastX, dt = Math.max(1, now - lastT);
       moved += Math.abs(dx);
-      if (!captured && moved > 6) { captured = true; root.setPointerCapture(e.pointerId); root.classList.add('dragging'); }
-      if (captured) { x += dx; wrap(); vel = vel * 0.6 + (dx / dt) * 0.4; }
+      if (!captured && moved > 6) { captured = true; root.setPointerCapture(e.pointerId); root.classList.add('dragging'); cancelAnimationFrame(raf); toManual(); }
+      if (captured) { x += dx; place(); vel = vel * 0.6 + (dx / dt) * 0.4; }
       lastX = e.clientX; lastT = now;
     });
-    const end = () => { if (!dragging) return; dragging = false; root.classList.remove('dragging'); vel = Math.max(-3, Math.min(3, vel)); };
+    const glide = () => {
+      let last = performance.now();
+      (function f(now) {
+        const dt = Math.min(40, now - last); last = now;
+        vel *= Math.pow(0.94, dt / 16); x += vel * dt; place();
+        if (Math.abs(vel) > 0.02) raf = requestAnimationFrame(f); else toAuto();
+      })(last);
+    };
+    const end = () => {
+      if (!dragging) return; dragging = false; root.classList.remove('dragging');
+      if (captured) { vel = Math.max(-3, Math.min(3, vel)); glide(); }
+    };
     root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end); root.addEventListener('lostpointercapture', end);
     root.addEventListener('click', (e) => { if (moved > 6) { e.preventDefault(); e.stopPropagation(); } }, true);
-    root.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hover = true; });
-    root.addEventListener('pointerleave', () => { hover = false; });
-    root.addEventListener('focusin', () => (hover = true)); root.addEventListener('focusout', () => (hover = false));
-    new IntersectionObserver(([e]) => (vis = e.isIntersecting)).observe(root);
-    $('#carPrev').addEventListener('click', () => { pending += step(); });
-    $('#carNext').addEventListener('click', () => { pending -= step(); });
 
-    (function loop(now) {
-      requestAnimationFrame(loop);
-      const dt = Math.min(50, now - last); last = now;
-      if (!vis || dragging) return;
-      if (pending) { const d = pending * (1 - Math.pow(0.86, dt / 16)); x += d; pending -= d; if (Math.abs(pending) < 0.5) pending = 0; vel = 0; }
-      else { const target = hover || dlgOpen ? 0 : -BASE; vel += (target - vel) * (1 - Math.pow(0.94, dt / 16)); x += vel * dt; }
-      wrap();
-      track.style.transform = `translate3d(${x}px,0,0)`;
-    })(last);
+    // arrow buttons: ease one card over, then hand back to the CSS animation
+    const step = () => originals[0].offsetWidth + 18;
+    function nudge(dir) {
+      cancelAnimationFrame(raf); toManual();
+      const from = x, to = x + dir * step(), t0 = performance.now(), T = 650;
+      (function f(now) {
+        const k = Math.min(1, (now - t0) / T), e = 1 - Math.pow(1 - k, 3);
+        x = from + (to - from) * e; place();
+        if (k < 1) raf = requestAnimationFrame(f); else toAuto();
+      })(t0);
+    }
+    $('#carPrev').addEventListener('click', () => nudge(1));
+    $('#carNext').addEventListener('click', () => nudge(-1));
+    root.addEventListener('focusin', () => root.classList.add('hold')); root.addEventListener('focusout', () => root.classList.remove('hold'));
 
     // full review dialog
     const dlg = $('#rvDialog');
@@ -185,12 +188,12 @@
         $('#rvFull').textContent = r.text;
         $('#rvName').innerHTML = ''; const nb = D.createElement('span'); nb.textContent = r.name; const sm = D.createElement('small'); sm.textContent = 'Verified Google review';
         $('#rvName').append(nb, sm);
-        dlg.showModal(); dlgOpen = true; lenis && lenis.stop();
+        dlg.showModal(); root.classList.add('hold'); lenis && lenis.stop();
       });
       const close = () => dlg.open && dlg.close();
       $('#rvClose').addEventListener('click', close);
       dlg.addEventListener('click', (e) => { const r = dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(); });
-      dlg.addEventListener('close', () => { dlgOpen = false; lenis && lenis.start(); });
+      dlg.addEventListener('close', () => { root.classList.remove('hold'); lenis && lenis.start(); });
     } else {
       $$('.rc-more').forEach((b) => b.remove());
     }
