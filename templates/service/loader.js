@@ -95,48 +95,43 @@
   const speed = reduce ? 0.25 : seen ? 0.5 : 1;
   const T_PROGRESS = 2050 * speed, T_LOGO = 480 * speed, T_REVEAL = 880 * (reduce ? 0.4 : seen ? 0.7 : 1);
 
-  const ticksG = D.getElementById('ldTicks');
   const tEl = D.getElementById('ldT'), sEl = D.getElementById('ldS'), pctEl = D.getElementById('ldPct');
-  const NS = 'http://www.w3.org/2000/svg', N = 56, A0 = 135, SPAN = 270, C = 160;
-  const ticks = [];
+  const N = 56, A0 = 135, SPAN = 270;
+  const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const invEase = (y) => (y < 0.5 ? Math.cbrt(y / 4) : 1 - Math.cbrt(2 * (1 - y)) / 2);
+
+  // ticks: HTML elements, each lit by its own GPU opacity animation, timed to the needle
+  const dial = L.querySelector('.ld-dial'), k = dial.offsetWidth / 320;
+  let html = '';
   for (let i = 0; i < N; i++) {
-    const a = ((A0 + (SPAN * i) / (N - 1)) * Math.PI) / 180, major = i % 5 === 0;
-    const r1 = major ? 128 : 134, r2 = 146;
-    const l = D.createElementNS(NS, 'line');
-    l.setAttribute('x1', C + Math.cos(a) * r1); l.setAttribute('y1', C + Math.sin(a) * r1);
-    l.setAttribute('x2', C + Math.cos(a) * r2); l.setAttribute('y2', C + Math.sin(a) * r2);
-    l.setAttribute('class', major ? 'tk mj' : 'tk');
-    ticksG.appendChild(l); ticks.push(l);
+    const ang = A0 + (SPAN * i) / (N - 1), major = i % 5 === 0, len = (major ? 18 : 12) * k, r = 146 * k - len / 2;
+    html += `<i class="tk${major ? ' mj' : ''}" style="height:${len.toFixed(1)}px;transform:translate(-50%,-50%) rotate(${(ang + 90).toFixed(2)}deg) translateY(${(-r).toFixed(1)}px);--d:${Math.round(T_PROGRESS * invEase(i / (N - 1)))}ms"></i>`;
   }
+  D.getElementById('ldTicks').innerHTML = html;
   const status = [[0, '2:07 AM. Furnace out.'], [0.3, 'Calling After Hours…'], [0.58, 'Tech on the way.'], [0.86, 'Heat’s back on.']];
 
-  // frost on the loader glass: drawn ONCE; the melt is a GPU opacity/scale transition
+  // frost on the loader glass: drawn ONCE, then faded by a CSS animation
   const cv = D.getElementById('ldFrost'), cx = cv.getContext('2d');
   const W = innerWidth, H = innerHeight;
   cv.width = W; cv.height = H;
   try { cx.drawImage(AH.makeFrost(W, H), 0, 0); } catch (e) {}
-  const needle = D.getElementById('ldNeedle');
 
-  const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   let loaded = D.readyState === 'complete';
   addEventListener('load', () => (loaded = true), { once: true });
-  const t0 = performance.now(), HARD_CAP = 6500;
-  let phase = 'progress', tPhase = t0, lastStatus = -1, lit = -1, lastTemp = null, lastPct = null;
   L.style.setProperty('--warm', T_PROGRESS + 'ms');
+  L.style.setProperty('--open', T_REVEAL + 'ms');
+  let t0 = 0, lastStatus = -1, lastTemp = null, lastPct = null, done = false;
 
-  function setProgress(p) {
+  // the only per-frame JS: swapping a few digits of text (no motion depends on it)
+  function text(now) {
+    const p = easeIO(Math.min(1, (now - t0) / T_PROGRESS));
     const temp = Math.round(-32 + 53 * p);
-    if (temp !== lastTemp) { lastTemp = temp; tEl.textContent = temp < 0 ? '−' + Math.abs(temp) : String(temp); tEl.parentNode.style.setProperty('--p', p.toFixed(2)); }
+    if (temp !== lastTemp) { lastTemp = temp; tEl.textContent = temp < 0 ? '−' + Math.abs(temp) : String(temp); }
     const pct = Math.round(p * 100);
     if (pct !== lastPct) { lastPct = pct; pctEl.textContent = String(pct).padStart(2, '0'); }
-    const on = Math.round(p * (N - 1));
-    if (on !== lit) { for (let i = 0; i < N; i++) ticks[i].classList.toggle('on', i <= on && p > 0.001); lit = on; }
-    if (needle) needle.style.transform = `rotate(${(A0 + SPAN * p).toFixed(2)}deg)`;
     let si = 0; status.forEach(([th], i) => { if (p >= th) si = i; });
-    if (si !== lastStatus) {
-      lastStatus = si; sEl.classList.remove('in'); void sEl.offsetWidth;
-      sEl.textContent = status[si][1]; sEl.classList.add('in');
-    }
+    if (si !== lastStatus) { lastStatus = si; sEl.classList.remove('in'); void sEl.offsetWidth; sEl.textContent = status[si][1]; sEl.classList.add('in'); }
+    if (!done) requestAnimationFrame(text);
   }
 
   function finish() {
@@ -144,25 +139,23 @@
     try { sessionStorage.setItem('ah-seen', '1'); } catch (e) {}
     AH.revealed = true; dispatchEvent(new Event('ah:revealed'));
   }
-
-  function frame(now) {
-    const el = now - tPhase;
-    if (phase === 'progress') {
-      const p = Math.min(1, el / T_PROGRESS);
-      setProgress(easeIO(p));
-      if (p >= 1 && (loaded || now - t0 > HARD_CAP)) { phase = 'logo'; tPhase = now; L.classList.add('ld-done'); }
-    } else if (phase === 'logo') {
-      if (el >= T_LOGO) {
-        phase = 'reveal'; L.style.setProperty('--open', T_REVEAL + 'ms'); L.classList.add('ld-open'); AH.revealStart = true;
-        const hero = D.querySelector('.hero'); if (hero) hero.classList.add('go');
-        dispatchEvent(new Event('ah:revealstart'));
-        setTimeout(finish, T_REVEAL + 60);
-        return;
-      }
-    }
-    requestAnimationFrame(frame);
+  function open() {
+    L.classList.add('ld-open'); AH.revealStart = true;
+    const hero = D.querySelector('.hero'); if (hero) hero.classList.add('go');
+    dispatchEvent(new Event('ah:revealstart'));
+    setTimeout(finish, T_REVEAL + 80);
   }
-  setProgress(0);
-  // start the warm-up transitions on the next frame so they animate from the cold state
-  requestAnimationFrame(() => { L.classList.add('warming'); requestAnimationFrame(frame); });
+  function landLogo() {
+    done = true; tEl.textContent = '21'; pctEl.textContent = '100';
+    L.classList.add('ld-done');
+    setTimeout(open, T_LOGO);
+  }
+  function waitForLoad() { if (loaded || performance.now() - t0 > HARD_CAP) landLogo(); else setTimeout(waitForLoad, 80); }
+  const HARD_CAP = 6500;
+
+  // start on the second frame, after the frost is painted, so every animation begins from rest
+  requestAnimationFrame(() => requestAnimationFrame((now) => {
+    t0 = now; L.classList.add('run'); requestAnimationFrame(text);
+    setTimeout(waitForLoad, T_PROGRESS);
+  }));
 })();

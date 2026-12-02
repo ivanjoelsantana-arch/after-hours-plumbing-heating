@@ -30,6 +30,7 @@ export default {
   hours: '8:00 am to 4:30 pm',
   address: { line1: 'Unit 3, 114 Millwork Dr.', city: 'Steinbach', region: 'MB', postal: 'R5G 1W1' },
   directions: 'https://maps.app.goo.gl/T9dT2DwLSHECd1zY7',
+  mapEmbed: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d2589.349512564413!2d-96.7055323237978!3d49.53455515288611!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x52c035aa126195d5%3A0x57fe78416c01e2b0!2sAfter%20Hours%20Plumbing%20%26%20Heating!5e0!3m2!1sen!2sca!4v1700054536332!5m2!1sen!2sca',
   googleReviews: 'https://www.google.com/maps?cid=6340637547764507312',
   site: 'https://afterhoursplumbing.ca/',
 

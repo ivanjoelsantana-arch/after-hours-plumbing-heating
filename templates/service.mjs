@@ -68,7 +68,7 @@ export const page = (s) => `<!DOCTYPE html>
   <canvas id="ldFrost" aria-hidden="true"></canvas>
   <div class="ld-glow" aria-hidden="true"></div>
   <div class="ld-dial" aria-hidden="true">
-    <svg viewBox="0 0 320 320" class="ld-svg"><g id="ldTicks"></g></svg>
+    <div class="ld-ticks" id="ldTicks"></div>
     <div class="ld-needle" id="ldNeedle"><i></i></div>
     <div class="ld-center">
       <div class="ld-place">Steinbach, MB</div>
@@ -237,6 +237,27 @@ ${s.services.map(v => `      <div class="svc" data-img="assets/${v.img}.webp" da
       <button type="button" class="tlink" id="saveContact">Save our numbers to your phone <span aria-hidden="true">↓</span></button>
     </div>
     <p class="ps" data-reveal>${s.final.ps}</p>
+  </div>
+</section>
+
+<!-- ============ VISIT / MAP ============ -->
+<section class="visit" id="visit" aria-labelledby="visitH">
+  <div class="wrap visit-grid">
+    <div class="visit-card" data-reveal>
+      <div>
+        <p class="kicker">Find the shop</p>
+        <h2 id="visitH">Right here in <em>Steinbach.</em></h2>
+      </div>
+      <dl class="visit-list">
+        <div><dt>Address</dt><dd>${s.address.line1}<br>${s.address.city}, ${s.address.region} ${s.address.postal}</dd></div>
+        <div><dt>Office</dt><dd><a href="tel:${s.phone.officeTel}">${s.phone.office}</a> · ${s.hours}</dd></div>
+        <div><dt>Emergency, 24/7</dt><dd><a href="tel:${s.phone.emergencyTel}">${s.phone.emergency}</a></dd></div>
+      </dl>
+      <a class="visit-btn" href="${s.directions}" target="_blank" rel="noopener">Get directions <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="map" data-reveal>
+      <iframe src="${s.mapEmbed}" title="Map showing After Hours Plumbing &amp; Heating at ${s.address.line1}, ${s.address.city}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+    </div>
   </div>
 </section>
 

@@ -30,7 +30,7 @@
     $$('.split-line', e.target).forEach((l, i) => setTimeout(() => l.classList.add('in'), i * 95));
     lineIO.unobserve(e.target);
   }), { rootMargin: '0px 0px -10% 0px', threshold: 0.2 });
-  (D.fonts && D.fonts.ready ? D.fonts.ready : Promise.resolve()).then(() => {
+  onReveal(() => (D.fonts && D.fonts.ready ? D.fonts.ready : Promise.resolve()).then(() => {
     $$('[data-lines]').forEach((el) => {
       if (reduce || !window.SplitType) return;
       const s = new SplitType(el, { types: 'lines', lineClass: 'split-line' });
@@ -38,7 +38,7 @@
       lineIO.observe(el);
     });
     if (gsapOK) ScrollTrigger.refresh();
-  });
+  }));
 
   // ---------- nav, call bar, anchors ----------
   const callbar = $('#callbar');
@@ -78,12 +78,12 @@
     }).catch(() => {});
 
   // ---------- ribbon: pure CSS animation (runs on the GPU, never stutters with scroll) ----------
-  (function ribbon() {
+  onReveal(function ribbon() {
     const rb = $('#ribbon'); if (!rb || reduce) return;
     const set = () => rb.style.setProperty('--dur', Math.max(30, rb.scrollWidth / 2 / 42).toFixed(1) + 's');
     set(); (D.fonts && D.fonts.ready ? D.fonts.ready : Promise.resolve()).then(set);
     rb.classList.add('run');
-  })();
+  });
 
   // touch screens: let the browser own scroll (no scroll-linked JS that can fight the address bar)
   if (gsapOK) ScrollTrigger.config({ ignoreMobileResize: true });
@@ -112,7 +112,7 @@
   })();
 
   // ---------- reviews: auto-rotating (CSS, on the GPU), draggable (JS only while touched) ----------
-  (function carousel() {
+  onReveal(function carousel() {
     const root = $('#carousel'), track = $('#carTrack');
     if (!root || !track) return;
     const data = JSON.parse(($('#rvData') || {}).textContent || '[]');
@@ -197,7 +197,7 @@
     } else {
       $$('.rc-more').forEach((b) => b.remove());
     }
-  })();
+  });
 
   // ---------- save our numbers (vCard) ----------
   const save = $('#saveContact');
